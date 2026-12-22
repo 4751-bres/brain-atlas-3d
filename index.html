@@ -54,60 +54,70 @@ small{display:block;font-size:13px;color:var(--soft);line-height:1.45;margin-top
 <section id="panel"><div id="tabs" role="tablist"></div><div id="body"></div></section>
 <script>document.getElementById('msg').textContent='Loading the brain, about 5 MB\u2026';addEventListener('error',e=>{const m=document.getElementById('msg');m.hidden=false;m.style.display='grid';m.textContent='The 3D view could not start: '+(e.message||'a file did not load')})</script>
 <script src="three.js"></script>
-<script src="brain-data.js"></script>
+<script src="brain-data.js?v=3f4a753a"></script>
 <script>{
 const T=THREE,$=i=>document.getElementById(i),{meta,bin}=BRAIN,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const raw=atob(bin),B=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)B[i]=raw.charCodeAt(i);
 BRAIN.bin='';const buf=B.buffer;
-const st={tab:'disease',dz:'broca',amt:1,vessels:true,xray:false,hide:'',sel:null,view:'left'};
+const st={tab:'disease',dz:'broca',amt:1,vessels:true,xray:false,film:false,hide:'',sel:null,view:'left'};
 const lin=h=>{const c=new T.Color(h);return[c.r,c.g,c.b]};           // three converts sRGB to linear
 const ramp=(S)=>{const k=S.map(([p,h])=>[p,lin(h)]);return x=>{let i=1;while(i<k.length-1&&x>k[i][0])i++;const[a,A]=k[i-1],[b,C]=k[i],t=Math.min(1,Math.max(0,(x-a)/(b-a)));return[A[0]+(C[0]-A[0])*t,A[1]+(C[1]-A[1])*t,A[2]+(C[2]-A[2])*t]}};
-const CORTEX=ramp([[0,'#4a120f'],[.25,'#93392f'],[.52,'#c4705e'],[.8,'#dd9c87'],[1,'#ebbca8']]),CEREB=ramp([[0,'#42130f'],[.35,'#93453a'],[.7,'#c98a77'],[1,'#e2b29c']]),STEM=ramp([[0,'#7d5a48'],[1,'#d9bda4']]),WALL=ramp([[0,'#a58a72'],[1,'#efe3cc']]),GREY=ramp([[0,'#2a2023'],[.4,'#8c8080'],[.85,'#ffffff'],[1,'#ffffff']]);
+const CORTEX=ramp([[0,'#4a120f'],[.25,'#93392f'],[.52,'#c4705e'],[.8,'#dd9c87'],[1,'#ebbca8']]),CEREB=ramp([[0,'#42130f'],[.35,'#93453a'],[.6,'#bf7d6b'],[.88,'#daa48f'],[1,'#f2e8d4']]),STEM=ramp([[0,'#7d5a48'],[1,'#d9bda4']]),WALL=ramp([[0,'#a58a72'],[1,'#efe3cc']]),GREY=ramp([[0,'#2a2023'],[.4,'#8c8080'],[.85,'#ffffff'],[1,'#ffffff']]);
 
 /* ---------- decode ---------- */
 const read=(Y,[o,n])=>new Y(buf,o,n);
 function tris([o,n],nf){const F=new Uint32Array(nf*3);let v=0,p=o;for(let k=0;k<F.length;k++){let z=0,s=0,b;do{b=B[p++];z|=(b&127)<<s;s+=7}while(b&128);v+=z&1?-((z+1)/2):z/2;F[k]=v}return F}
-const U={uAmt:{value:0},uKind:{value:0},uHide:{value:0},uSel:{value:0}};
+const U={uAmt:{value:0},uKind:{value:0},uHide:{value:0},uNat:{value:1}};
 const NOISE=`
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-vec3 lesion(vec3 c,float dx,float sh,float n){
- float dim=mix(.45,1.,smoothstep(0.,.6,sh));
- if(uKind<.5){float a=dx+(n-.5)*.5;vec3 k=mix(vec3(.84,.65,.33),vec3(.62,.25,.075),smoothstep(.3,.5,a));k=mix(k,vec3(.43,.04,.025),smoothstep(.5,.68,a));k=mix(k,vec3(.23,.014,.01),smoothstep(.7,1.,a));return mix(c,k*dim,smoothstep(.2,.4,a)*step(.04,dx));}
+vec3 vgrad(vec3 x){vec3 i=floor(x),f=fract(x),u=f*f*(3.-2.*f),d=6.*f*(1.-f);
+float a=h3(i),b=h3(i+vec3(1,0,0)),c=h3(i+vec3(0,1,0)),e=h3(i+vec3(1,1,0)),p=h3(i+vec3(0,0,1)),q=h3(i+vec3(1,0,1)),r=h3(i+vec3(0,1,1)),s=h3(i+vec3(1,1,1));
+return d*vec3(mix(mix(b-a,e-c,u.y),mix(q-p,s-r,u.y),u.z),mix(mix(c-a,e-b,u.x),mix(r-p,s-q,u.x),u.z),mix(mix(p-a,q-b,u.x),mix(r-c,s-e,u.x),u.y));}
+vec3 lesion(vec3 c,float dx,float sh,float n,float hole){
+ float dim=mix(mix(.45,1.,smoothstep(0.,.6,sh)),.86,hole);
+ if(uKind<.5){float a=dx+(n-.5)*.3;vec3 k=mix(vec3(.80,.66,.40),vec3(.60,.30,.10),smoothstep(.28,.48,a));k=mix(k,vec3(.36,.075,.03),smoothstep(.48,.68,a));k=mix(k,vec3(.17,.022,.014),smoothstep(.68,1.,a));return mix(c,k*dim,smoothstep(.2,.4,a)*step(.04,dx));}
  if(uKind<1.5)return mix(c,vec3(.72,.33,.05)*dim*(.8+.4*n),clamp(dx*.85,0.,1.));
  return mix(c,vec3(.82,.09,.02)*(.7+.5*sh),clamp(dx,0.,1.));}`;
 function wet(o){const m=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.42,clearcoat:.3,clearcoatRoughness:.28,...o});
  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
-  s.vertexShader='attribute vec3 aux;varying vec3 vP;varying vec2 vA;uniform float uAmt;\n'+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position+objectNormal*aux.z*uAmt;vP=position;vA=vec2(aux.x*uAmt,aux.y);');
-  s.fragmentShader='varying vec3 vP;varying vec2 vA;uniform float uKind,uHide;uniform mat3 normalMatrix;\n'+NOISE+'\n'+s.fragmentShader
+  s.vertexShader='attribute vec2 aux;attribute vec3 dv,n2;varying vec3 vP,vA;uniform float uAmt;\n'+s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(mix(normal,n2,uAmt)+1e-5);').replace('#include <begin_vertex>','vec3 transformed=position+dv*uAmt;vP=position;vA=vec3(aux.x*uAmt,aux.y,smoothstep(1.,4.,length(dv)*uAmt));');
+  s.fragmentShader='varying vec3 vP,vA;uniform float uKind,uHide,uNat;uniform mat3 normalMatrix;\n'+NOISE+'\n'+s.fragmentShader
   .replace('#include <color_fragment>',`#include <color_fragment>
    ${o&&o.name=='vessel'?'if(uHide*vP.x>0.)discard;':''}
    float n1=vn(vP*.32)*.6+vn(vP*.9)*.4;
-   diffuseColor.rgb*=.86+.28*n1;diffuseColor.rgb=lesion(diffuseColor.rgb,vA.x,vA.y,n1);`)
+   diffuseColor.rgb*=.86+.28*n1;
+   ${o&&o.name=='vessel'?'':`if(uNat>.5&&vA.y<.93){float w=smoothstep(.42,.72,vn(vP*.085+4.));diffuseColor.rgb*=mix(vec3(1.),vec3(1.02,.78,.74),w*.8);
+   float c=abs(vn(vP*.95+vn(vP*.35)*2.5)-.5);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.03,.02),(1.-smoothstep(.006,.03,c))*w*.42);}`}
+   diffuseColor.rgb=lesion(diffuseColor.rgb,vA.x,vA.y,n1,vA.z);`)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   {vec3 q=vP*1.7;float a=vn(q);vec3 g=vec3(vn(q+vec3(.35,0,0)),vn(q+vec3(0,.35,0)),vn(q+vec3(0,0,.35)))-a;normal=normalize(normal-normalMatrix*g*.3);}`)
-  .replace('#include <aomap_fragment>','float occ=mix(.18,1.,smoothstep(0.,.75,vA.y));reflectedLight.indirectDiffuse*=occ;reflectedLight.indirectSpecular*=occ*occ;reflectedLight.directSpecular*=occ;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=occ*occ;clearcoatSpecularDirect*=occ;\n#endif')};
+   normal=normalize(normal-normalMatrix*vgrad(vP*1.7)*.1);`)
+  .replace('#include <aomap_fragment>','float occ=mix(.18,1.,max(smoothstep(0.,.75,vA.y),vA.z*.9));reflectedLight.indirectDiffuse*=occ;reflectedLight.indirectSpecular*=occ*occ;reflectedLight.directSpecular*=occ;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=occ*occ;clearcoatSpecularDirect*=occ;\n#endif')};
  m.customProgramCacheKey=()=>o&&o.name||'t';return m}
 const mTissue=wet({}),mVessel=wet({name:'vessel',roughness:.3,clearcoat:.6});
 const mGhost=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:U,
- vertexShader:'attribute vec3 aux;varying vec3 vN,vV,vP;varying vec3 vC;varying vec2 vA;uniform float uAmt;void main(){vec4 p=modelViewMatrix*vec4(position+normal*aux.z*uAmt,1.);vN=normalMatrix*normal;vV=-p.xyz;vP=position;vA=vec2(aux.x*uAmt,aux.y);vC=color;gl_Position=projectionMatrix*p;}',
- fragmentShader:'uniform float uKind;varying vec3 vN,vV,vP;varying vec3 vC;varying vec2 vA;'+NOISE+'void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));vec3 c=lesion(vC*1.1,vA.x,vA.y,.5);gl_FragColor=vec4(c+f*.12,.035+.3*f*f*f+.12*vA.x);\n#include <colorspace_fragment>\n}',vertexColors:true});
+ vertexShader:'attribute vec2 aux;attribute vec3 dv;varying vec3 vN,vV,vP;varying vec3 vC;varying vec2 vA;uniform float uAmt;void main(){vec4 p=modelViewMatrix*vec4(position+dv*uAmt,1.);vN=normalMatrix*normal;vV=-p.xyz;vP=position;vA=vec2(aux.x*uAmt,aux.y);vC=color;gl_Position=projectionMatrix*p;}',
+ fragmentShader:'uniform float uKind;varying vec3 vN,vV,vP;varying vec3 vC;varying vec2 vA;'+NOISE+'void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));vec3 c=lesion(vC*1.1,vA.x,vA.y,.5,0.);gl_FragColor=vec4(c+f*.12,.035+.3*f*f*f+.12*vA.x);\n#include <colorspace_fragment>\n}',vertexColors:true});
 
+const mFilm=new T.MeshPhysicalMaterial({color:'#f3e9e3',roughness:.2,clearcoat:.8,clearcoatRoughness:.12,transparent:true,depthWrite:false});
+mFilm.onBeforeCompile=s=>{s.vertexShader='varying vec3 vP;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvP=position;');
+ s.fragmentShader='varying vec3 vP;\n'+NOISE.split('vec3 lesion')[0]+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat m1=vn(vP*.11)*.6+vn(vP*.4)*.3+vn(vP*1.2)*.1;float fr=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));diffuseColor.a=.07+.32*smoothstep(.4,.75,m1)+.2*fr*fr;')};
 const scene=new T.Scene(),root=new T.Group();root.rotation.x=-Math.PI/2;scene.add(root);const M=[];
 for(const m of meta.meshes){
  const P=read(Int16Array,m.p),V=new Float32Array(P.length);for(let i=0;i<V.length;i++)V[i]=P[i]/meta.q;
  const g=new T.BufferGeometry(),n=m.nv;g.setAttribute('position',new T.BufferAttribute(V,3));g.setIndex(new T.BufferAttribute(tris(m.i,m.nf),1));g.computeVertexNormals();
- const sh=m.s?read(Uint8Array,m.s):null,aux=new Float32Array(n*3);for(let i=0;i<n;i++)aux[i*3+1]=sh?sh[i]/255:1;
- g.setAttribute('aux',new T.BufferAttribute(aux,3));g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));
- const o=new T.Mesh(g,m.g=='V'?mVessel:mTissue);root.add(o);o.userData=m;
+ const sh=m.s?read(Uint8Array,m.s):null,aux=new Float32Array(n*2),film=m.g=='A';for(let i=0;i<n;i++)aux[i*2+1]=sh?sh[i]/255:.9;
+ if(!film){g.setAttribute('aux',new T.BufferAttribute(aux,2));g.setAttribute('dv',new T.BufferAttribute(new Float32Array(n*3),3));g.setAttribute('n2',new T.BufferAttribute(g.attributes.normal.array.slice(),3))}
+ g.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));
+ const o=new T.Mesh(g,film?mFilm:m.g=='V'?mVessel:mTissue);if(film)o.renderOrder=3;root.add(o);o.userData=m;
  M.push({...m,o,geo:g,sh,R:m.r?read(Uint8Array,m.r):null,aux})}
 
 /* ---------- colours ---------- */
 const reg=meta.regions.map(([name,lobe,note,sulcus],i)=>{const c=new T.Color(meta.lobes[lobe][1]),h={};c.getHSL(h);const k=(i*.618034)%1;
  const g=new T.Color().setHSL((h.h+(k-.5)*.1+1)%1,Math.min(1,h.s*(.85+k*.5)),Math.min(.78,h.l*(.78+((i*.381966)%1)*.55)));
  return{name,lobe,note,sulcus,lobeC:lin(meta.lobes[lobe][1]),gyC:sulcus?lin('#6b5c60'):[g.r,g.g,g.b]}});
-function paint(){for(const m of M){const c=m.geo.attributes.color.array,own=m.col?lin(m.col):null,lob=meta.lobes[m.g]&&lin(meta.lobes[m.g][1]);
+function paint(){U.uNat.value=st.tab=='tissue'||st.tab=='disease'?1:0;for(const m of M){if(m.g=='A')continue;const c=m.geo.attributes.color.array,own=m.col?lin(m.col):null,lob=meta.lobes[m.g]&&lin(meta.lobes[m.g][1]);
  for(let i=0;i<m.nv;i++){const s=m.sh?m.sh[i]/255:1;let x;
   if(m.g=='V')x=own;
   else if(m.R){const r=reg[m.R[i]],on=st.sel&&st.sel.r===m.R[i]&&st.sel.k===m.key;
@@ -120,10 +130,13 @@ function paint(){for(const m of M){const c=m.geo.attributes.color.array,own=m.co
    if(on)x=[x[0]*.25+.1,x[1]*.25+.4,x[2]*.25+.5]}
   c[i*3]=x[0];c[i*3+1]=x[1];c[i*3+2]=x[2]}
  m.geo.attributes.color.needsUpdate=true}dirty=true}
-function damage(id){for(const m of M){const a=m.aux;for(let i=0;i<m.nv;i++)a[i*3]=a[i*3+2]=0;
- for(const[k,off,Y,s]of[['dx',0,Uint8Array,255],['dp',2,Int8Array,40]]){const d=id&&m[k][id];if(!d)continue;const R=read(Uint32Array,d[0]),v=read(Y,d[1]);let p=0;
-  for(let i=0;i<R.length;i+=2)for(let j=0;j<R[i+1];j++)a[(R[i]+j)*3+off]=v[p++]/s}
- m.geo.attributes.aux.needsUpdate=true}
+function vnorm(P,D,F,N){N.fill(0);for(let i=0;i<F.length;i+=3){const a=F[i]*3,b=F[i+1]*3,c=F[i+2]*3,ax=P[a]+D[a],ay=P[a+1]+D[a+1],az=P[a+2]+D[a+2],ux=P[b]+D[b]-ax,uy=P[b+1]+D[b+1]-ay,uz=P[b+2]+D[b+2]-az,vx=P[c]+D[c]-ax,vy=P[c+1]+D[c+1]-ay,vz=P[c+2]+D[c+2]-az,x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;for(const k of[a,b,c]){N[k]+=x;N[k+1]+=y;N[k+2]+=z}}
+ for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;N[i]/=l;N[i+1]/=l;N[i+2]/=l}}
+function runs(d,Y,put){const R=read(Uint32Array,d[0]),v=read(Y,d[1]);let p=0;for(let i=0;i<R.length;i+=2)for(let j=0;j<R[i+1];j++)put(R[i]+j,v[p++])}
+function damage(id){for(const m of M){if(m.g=='A'||m.g=='V')continue;const a=m.aux,t=m.geo.attributes,D=t.dv.array,x=id&&m.dx[id],y=id&&m.dp[id];if(!x&&!y&&!m.hurt)continue;
+ for(let i=0;i<m.nv;i++)a[i*2]=0;D.fill(0);if(x)runs(x,Uint8Array,(i,v)=>a[i*2]=v/255);
+ if(y){runs(y,Int8Array,(i,v)=>D[i]=v/y[2]);vnorm(t.position.array,D,m.geo.index.array,t.n2.array)}else t.n2.array.set(t.normal.array);
+ m.hurt=!!(x||y);t.aux.needsUpdate=t.dv.needsUpdate=t.n2.needsUpdate=true}
  const d=meta.diseases.find(d=>d.id==id);U.uKind.value=d?{infarct:0,atrophy:1,deep:2}[d.kind]:0;dirty=true}
 
 /* ---------- renderer, light ---------- */
@@ -143,11 +156,12 @@ function place(){const t=Math.tan(cam.fov*Math.PI/360),d=(Math.max(80/(t*cam.asp
  cam.position.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),-C.x).addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1),C.v-6*C.z);cam.updateMatrixWorld()}
 function go(v){st.view=v;const[y,p]=VIEW[v];G.y=y;while(G.y-C.y>Math.PI)G.y-=2*Math.PI;while(G.y-C.y<-Math.PI)G.y+=2*Math.PI;G.p=p;G.z=1;G.x=G.v=0;vy=vp=0;
  st.hide=v=='medial-left'?'R':v=='medial-right'?'L':'';show();views()}
-function size(){W=stage.clientWidth;H=stage.clientHeight;gl.setPixelRatio(Math.min(devicePixelRatio||1,2));gl.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();dirty=true}
+const full=Math.min(devicePixelRatio||1,2);let pr=full,slow=0,then=0;
+function size(){W=stage.clientWidth;H=stage.clientHeight;gl.setPixelRatio(pr);gl.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();dirty=true}
 const ro=new ResizeObserver(size);ro.observe(stage);size();
 function show(){const x=st.xray;U.uHide.value=st.hide=='R'?1:st.hide=='L'?-1:0;
- for(const m of M){const shell=m.g=='X'||m.g=='C'||m.g=='B'||m.name=='Ventral diencephalon';m.o.visible=!(st.hide&&m.side==st.hide)&&(m.g!='V'||st.vessels&&!x)&&(m.g!='D'||x||!!st.hide);
-  if(m.g!='V')m.o.material=x&&shell?mGhost:mTissue;m.o.renderOrder=x&&shell?2:0}dirty=true}
+ for(const m of M){const shell=m.g=='X'||m.g=='C'||m.g=='B'||m.name=='Ventral diencephalon';m.o.visible=!(st.hide&&m.side==st.hide)&&(m.g!='V'||st.vessels&&!x)&&(m.g!='D'||x||!!st.hide)&&(m.g!='A'||st.film&&!x);
+  if(m.g!='V'&&m.g!='A'){m.o.material=x&&shell?mGhost:mTissue;m.o.renderOrder=x&&shell?2:0}}dirty=true}
 
 /* ---------- labels ---------- */
 const pins=$('pins'),MED=new Set(['L','W']),medial=/cuneus|Paracentral|Lingual|rectus|Subcallosal/i,under=/Fusiform|Parahipp|Orbital/;
@@ -182,7 +196,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();G.z=Math.max(.22,Math.min(1.7
 cv.addEventListener('keydown',e=>{const k={ArrowLeft:['y',-.15],ArrowRight:['y',.15],ArrowUp:['p',.12],ArrowDown:['p',-.12],'+':['z',-.1],'=':['z',-.1],'-':['z',.1]}[e.key];if(!k)return;e.preventDefault();G[k[0]]+=k[1];G.p=Math.max(-1.5,Math.min(1.5,G.p));G.z=Math.max(.22,Math.min(1.7,G.z));dirty=true});
 const ray=new T.Raycaster();
 function pick(e){const r=cv.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/W*2-1,1-(e.clientY-r.top)/H*2),cam);
- const hit=M.filter(m=>m.o.visible&&m.g!='V');let h=null;if(st.xray)h=ray.intersectObjects(hit.filter(m=>m.g=='D').map(m=>m.o))[0];h=h||ray.intersectObjects(hit.map(m=>m.o))[0];
+ const hit=M.filter(m=>m.o.visible&&m.g!='V'&&m.g!='A');let h=null;if(st.xray)h=ray.intersectObjects(hit.filter(m=>m.g=='D').map(m=>m.o))[0];h=h||ray.intersectObjects(hit.map(m=>m.o))[0];
  if(!h){st.sel=null;paint();render();return}
  const m=M.find(m=>m.o==h.object),p=root.worldToLocal(h.point.clone()),s={L:'Left ',R:'Right ',M:''}[m.side];
  const j=m.R?m.R[h.face.a]:null,x=m.R?reg[j]:m;st.sel={k:m.key,r:j,p,n:h.face.normal.clone(),name:x.name,side:s,lobe:meta.lobes[m.R?x.lobe:m.g][0],note:m.R?x.note:m.info};
@@ -193,21 +207,21 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const TABS=[['tissue','Tissue'],['lobes','Lobes'],['gyri','Gyri'],['disease','Disease']];
 $('tabs').innerHTML=TABS.map(([k,n])=>`<button role="tab" id="t-${k}" data-tab="${k}">${n}</button>`).join('');
 const VB=[['left','Left'],['right','Right'],['front','Front'],['back','Back'],['top','Top'],['bottom','Under'],['medial-left','Inside, left half'],['medial-right','Inside, right half']];
-$('views').innerHTML=`<button data-t="xray">X-ray</button><button data-t="vessels">Vessels</button><i></i>`+VB.map(([k,n])=>`<button data-v="${k}">${n}</button>`).join('');
+$('views').innerHTML=`<button data-t="xray">X-ray</button><button data-t="vessels">Vessels</button><button data-t="film">Membrane</button><i></i>`+VB.map(([k,n])=>`<button data-v="${k}">${n}</button>`).join('');
 function views(){for(const b of $('views').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v?b.dataset.v==st.view:!!st[b.dataset.t])}
-const credit='<small>Cortex and deep structures come from an MRI of one real brain: <a href="https://brainder.org/brain-for-blender" target="_blank" rel="noopener">Brain for Blender</a> by Anderson Winkler, CC BY-SA 3.0, modified here and shared under the same licence. Vessels, cerebellar leaves, substantia nigra and the exact outline of each lesion are illustrative. For learning, not for diagnosis.</small>';
+const credit='<small>Cortex and deep structures come from an MRI of one real brain: <a href="https://brainder.org/brain-for-blender" target="_blank" rel="noopener">Brain for Blender</a> by Anderson Winkler, CC BY-SA 3.0, modified here and shared under the same licence. Vessels, surface membrane, cerebellar leaves and cut face, substantia nigra and the exact outline of each lesion are illustrative. For learning, not for diagnosis.</small>';
 function selected(){const s=st.sel;return s?`<h2>${esc(s.name)}</h2><p>${esc(s.side+s.lobe[0][s.side?'toLowerCase':'toString']()+s.lobe.slice(1))}. ${esc(s.note)}</p>`:''}
 function render(){for(const b of $('tabs').children)b.setAttribute('aria-selected',b.dataset.tab==st.tab);let h='';
  if(st.tab=='disease'){const d=meta.diseases.find(d=>d.id==st.dz);
   h=`<div class="row" id="dz">${meta.diseases.map(x=>`<button data-d="${x.id}" aria-pressed="${x.id==st.dz}">${esc(x.name)}</button>`).join('')}</div>
   <h2>${esc(d.name)}</h2><label for="amt">Healthy <input id="amt" type="range" min="0" max="1" step=".01" value="${st.amt}" aria-label="Amount of damage shown"> Damaged</label>
-  <dl><div><dt>Where</dt><dd>${esc(d.where)}</dd></div><div><dt>What you see in the person</dt><dd>${esc(d.signs)}</dd></div><div><dt>Cause</dt><dd>${esc(d.cause)}</dd></div><div><dt>Worth knowing</dt><dd>${esc(d.note)}${d.deep&&d.kind!='deep'?' Turn on X-ray to see the hippocampus.':''}</dd></div></dl>`}
+  <dl><div><dt>Where</dt><dd>${esc(d.where)}</dd></div><div><dt>What you see in the person</dt><dd>${esc(d.signs)}</dd></div><div><dt>Cause</dt><dd>${esc(d.cause)}</dd></div><div><dt>Worth knowing</dt><dd>${esc(d.note)}${d.kind=='infarct'&&d.id!='ataxia'?' Shown months later, when the lost tissue has left a hollow.':''}${d.deep&&d.kind!='deep'?' Turn on X-ray to see the hippocampus.':''}</dd></div></dl>`}
  else if(st.tab=='lobes')h=selected()+`<ul id="lobes">${'FPTOLICB'.split('').map(k=>{const l=meta.lobes[k];return`<li><button data-l="${k}" aria-pressed="${st.lobe==k}"><u style="background:${l[1]}"></u><b>${esc(l[0])}</b><span>${esc(l[2])}</span></button></li>`}).join('')}</ul>`;
- else h=selected()||(st.tab=='gyri'?'<h2>Tap a fold to name it</h2><p>Each ridge (gyrus) has its own colour. The grooves between them (sulci) are grey, and you can tap those too. There are 74 named areas on each side.</p>':'<h2>Healthy brain tissue</h2><p>Drag to turn, pinch to zoom, and tap any fold to name it. Use X-ray to see the deep structures, or open one half to see the inner surface.</p>');
+ else h=selected()||(st.tab=='gyri'?'<h2>Tap a fold to name it</h2><p>Each ridge (gyrus) has its own colour. The grooves between them (sulci) are grey, and you can tap those too. There are 74 named areas on each side.</p>':'<h2>Healthy brain tissue</h2><p>Drag to turn, pinch to zoom, and tap any fold to name it. The thin cloudy film is the arachnoid membrane; switch it off for a clearer look at the folds. Use X-ray to see the deep structures, or open one half to see the inner surface.</p>');
  $('body').innerHTML=h+credit}
-function pickDz(id,push){st.dz=id;const d=meta.diseases.find(d=>d.id==id);st.sel=null;st.xray=d.kind=='deep';damage(id);U.uAmt.value=calm?1:0;st.amt=1;go(d.view);if(push)try{history.replaceState(null,'','#'+id)}catch{}paint();render();
+function pickDz(id,push){st.dz=id;st.film=false;const d=meta.diseases.find(d=>d.id==id);st.sel=null;st.xray=d.kind=='deep';damage(id);U.uAmt.value=calm?1:0;st.amt=1;go(d.view);if(push)try{history.replaceState(null,'','#'+id)}catch{}paint();render();
  const r=$('dz'),b=r&&r.querySelector('[aria-pressed=true]');if(b)r.scrollLeft=b.offsetLeft-r.offsetLeft-16;$('body').scrollTop=0}
-function tab(k){const was=st.tab;st.tab=k;st.sel=null;st.lobe=null;if(k=='disease')return pickDz(st.dz,true);if(was=='disease'){st.xray=false;damage(null);try{history.replaceState(null,'','#'+k)}catch{}}else try{history.replaceState(null,'','#'+k)}catch{}
+function tab(k){const was=st.tab;st.tab=k;st.sel=null;st.lobe=null;st.film=k=='tissue';if(k=='disease')return pickDz(st.dz,true);if(was=='disease'){st.xray=false;damage(null);try{history.replaceState(null,'','#'+k)}catch{}}else try{history.replaceState(null,'','#'+k)}catch{}
  show();views();paint();render();$('body').scrollTop=0}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)};
 $('views').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v)go(b.dataset.v);else{st[b.dataset.t]=!st[b.dataset.t];show();views()}};
@@ -218,10 +232,12 @@ addEventListener('hashchange',route);
 
 /* ---------- loop: draws only when something changes ---------- */
 gl.domElement.addEventListener('webglcontextrestored',()=>dirty=true);
-function frame(){requestAnimationFrame(frame);
+function frame(){requestAnimationFrame(frame);const now=performance.now(),gap=now-then;then=now;
  if(!pt.size&&(Math.abs(vy)+Math.abs(vp)>.0004)){G.y+=vy;G.p=Math.max(-1.5,Math.min(1.5,G.p+vp));vy*=.92;vp*=.92;dirty=true}
  const e=calm?1:pt.size?.6:.14;for(const k in C){const d=G[k]-C[k];if(Math.abs(d)>1e-4){C[k]+=d*e;dirty=true}else C[k]=G[k]}
- const da=st.amt-U.uAmt.value;if(st.tab=='disease'&&Math.abs(da)>.002){U.uAmt.value+=da*.06;dirty=true}
+ const da=st.amt-U.uAmt.value;if(st.tab=='disease'&&Math.abs(da)>.002){U.uAmt.value+=Math.sign(da)*Math.min(Math.abs(da),Math.min(gap,250)/1300);dirty=true}
+  if(dirty){if(gap<400)slow=slow*.85+gap*.15;if(slow>38&&pr==full&&full>1){pr=Math.max(1,full*.6);size()}}   // slower phones: lighter while moving, sharp when still
+ else if(pr<full){pr=full;slow=0;size()}
  if(!dirty)return;dirty=false;place();root.updateMatrixWorld();gl.render(scene,cam);labels()}
 route();Object.assign(C,G,{y:G.y-(calm?0:.7),p:G.p+(calm?0:.15)});$('msg').style.display='none';window.__brain={st,U,M,gl,C,G,tab,pickDz,go,redraw:()=>{Object.assign(C,G);U.uAmt.value=st.amt;dirty=true}};frame();
 }</script></body></html>
