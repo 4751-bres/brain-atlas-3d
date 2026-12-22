@@ -42,6 +42,12 @@ input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0}
 #lobes b{font-weight:700}#lobes span{grid-column:2;color:var(--soft);font-size:15px;line-height:1.4}
 #lobes u{width:18px;height:18px;border-radius:50%;margin-top:3px}
 small{display:block;font-size:13px;color:var(--soft);line-height:1.45;margin-top:16px;max-width:66ch}small a{color:var(--red)}
+dialog{border:0;border-radius:18px;padding:24px;width:min(400px,calc(100vw - 32px));max-height:min(620px,calc(100dvh - 32px));overflow-y:auto;background:var(--panel);color:var(--ink);color-scheme:light}
+dialog::backdrop{background:#120b0ecc}
+dialog h2{font-size:28px;margin:0 0 4px}dialog h3{font-size:16px;margin:14px 0 4px}dialog p{color:var(--soft);margin:0 0 12px}
+dialog ul{margin:0;padding-left:20px;display:grid;gap:8px}
+#ok{width:100%;margin-top:20px;min-height:50px;background:var(--red);color:#fff;font-weight:700;font-size:17px}
+#ver{display:block;margin:10px 0 0 -14px;color:var(--red);font-size:15px;font-weight:600}
 @media(min-width:860px),(orientation:landscape) and (max-height:520px){
  body{grid-template-rows:none;grid-template-columns:minmax(0,1fr) min(400px,44vw)}
  #panel{height:100dvh}
@@ -51,6 +57,7 @@ small{display:block;font-size:13px;color:var(--soft);line-height:1.45;margin-top
 <h1>Brain atlas</h1><div id="pins"></div>
 <div id="msg" role="status">Loading the brain, about 5 MB…</div>
 <div id="views" class="row" role="toolbar" aria-label="Views"></div></main>
+<dialog id="news" aria-labelledby="newsh"><h2 id="newsh"></h2><div id="newsb"></div><button id="ok" autofocus>OK</button></dialog>
 <section id="panel"><div id="tabs" role="tablist"></div><div id="body"></div></section>
 <script>document.getElementById('msg').textContent='Loading the brain, about 5 MB\u2026';addEventListener('error',e=>{const m=document.getElementById('msg');m.hidden=false;m.style.display='grid';m.textContent='The 3D view could not start: '+(e.message||'a file did not load')})</script>
 <script src="three.js"></script>
@@ -218,17 +225,25 @@ function render(){for(const b of $('tabs').children)b.setAttribute('aria-selecte
   <dl><div><dt>Where</dt><dd>${esc(d.where)}</dd></div><div><dt>What you see in the person</dt><dd>${esc(d.signs)}</dd></div><div><dt>Cause</dt><dd>${esc(d.cause)}</dd></div><div><dt>Worth knowing</dt><dd>${esc(d.note)}${d.kind=='infarct'&&d.id!='ataxia'?' Shown months later, when the lost tissue has left a hollow.':''}${d.deep&&d.kind!='deep'?' Turn on X-ray to see the hippocampus.':''}</dd></div></dl>`}
  else if(st.tab=='lobes')h=selected()+`<ul id="lobes">${'FPTOLICB'.split('').map(k=>{const l=meta.lobes[k];return`<li><button data-l="${k}" aria-pressed="${st.lobe==k}"><u style="background:${l[1]}"></u><b>${esc(l[0])}</b><span>${esc(l[2])}</span></button></li>`}).join('')}</ul>`;
  else h=selected()||(st.tab=='gyri'?'<h2>Tap a fold to name it</h2><p>Each ridge (gyrus) has its own colour. The grooves between them (sulci) are grey, and you can tap those too. There are 74 named areas on each side.</p>':'<h2>Healthy brain tissue</h2><p>Drag to turn, pinch to zoom, and tap any fold to name it. The thin cloudy film is the arachnoid membrane; switch it off for a clearer look at the folds. Use X-ray to see the deep structures, or open one half to see the inner surface.</p>');
- $('body').innerHTML=h+credit}
+ $('body').innerHTML=h+credit+`<button id="ver">Version ${esc(LOG[0].version)}, see what’s new</button>`}
 function pickDz(id,push){st.dz=id;st.film=false;const d=meta.diseases.find(d=>d.id==id);st.sel=null;st.xray=d.kind=='deep';damage(id);U.uAmt.value=calm?1:0;st.amt=1;go(d.view);if(push)try{history.replaceState(null,'','#'+id)}catch{}paint();render();
  const r=$('dz'),b=r&&r.querySelector('[aria-pressed=true]');if(b)r.scrollLeft=b.offsetLeft-r.offsetLeft-16;$('body').scrollTop=0}
 function tab(k){const was=st.tab;st.tab=k;st.sel=null;st.lobe=null;st.film=k=='tissue';if(k=='disease')return pickDz(st.dz,true);if(was=='disease'){st.xray=false;damage(null);try{history.replaceState(null,'','#'+k)}catch{}}else try{history.replaceState(null,'','#'+k)}catch{}
  show();views();paint();render();$('body').scrollTop=0}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)};
 $('views').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v)go(b.dataset.v);else{st[b.dataset.t]=!st[b.dataset.t];show();views()}};
-$('body').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d)pickDz(b.dataset.d,true);if(b.dataset.l){st.lobe=st.lobe==b.dataset.l?null:b.dataset.l;st.sel=null;if(st.lobe=='L')go('medial-left');else if(st.lobe&&st.hide)go('left');const y=$('body').scrollTop;paint();render();$('body').scrollTop=y}});
+$('body').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='ver')return showNews();if(b.dataset.d)pickDz(b.dataset.d,true);if(b.dataset.l){st.lobe=st.lobe==b.dataset.l?null:b.dataset.l;st.sel=null;if(st.lobe=='L')go('medial-left');else if(st.lobe&&st.hide)go('left');const y=$('body').scrollTop;paint();render();$('body').scrollTop=y}});
 $('body').addEventListener('input',e=>{if(e.target.id=='amt'){st.amt=+e.target.value;U.uAmt.value=st.amt;dirty=true}});
 function route(){const h=location.hash.slice(1);if(meta.diseases.some(d=>d.id==h)){st.tab='disease';pickDz(h)}else if(TABS.some(t=>t[0]==h))tab(h);else{st.tab='disease';pickDz('broca')}}
 addEventListener('hashchange',route);
+
+/* ---------- update window: once per version on each device ---------- */
+const LOG=/*LOG*/[{"version": "2.0", "date": "22 December 2026", "changes": ["Strokes now show as a real hollow where tissue has been lost", "Arteries and veins branch and join the way real ones do", "New cerebellum with finer folds, and a cut face with its white branching core", "New Membrane button for the thin film that covers the brain", "More natural tissue colour, and smoother turning on phones"]}, {"version": "1.0", "date": "22 December 2026", "changes": ["First version: 74 named areas on each side and 15 conditions"]}],news=$('news'),KEY='brain-atlas-version';
+const num=v=>String(v).split('.').reduce((a,b)=>a*1000+(+b||0),0);let seen=null;try{seen=localStorage.getItem(KEY)}catch{}
+function showNews(from){const L=LOG.filter((r,i)=>from?num(r.version)>num(from):!i);if(!L.length||!news.showModal)return;
+ $('newsh').textContent='Update '+L[0].version;
+ $('newsb').innerHTML='<p>'+esc(L[0].date)+'</p>'+L.map((r,i)=>(i?'<h3>Update '+esc(r.version)+'</h3>':'')+'<ul>'+r.changes.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul>').join('');news.showModal();news.scrollTop=0}
+$('ok').onclick=()=>news.close();news.addEventListener('close',()=>{try{localStorage.setItem(KEY,LOG[0].version)}catch{}});
 
 /* ---------- loop: draws only when something changes ---------- */
 gl.domElement.addEventListener('webglcontextrestored',()=>dirty=true);
@@ -239,5 +254,5 @@ function frame(){requestAnimationFrame(frame);const now=performance.now(),gap=no
   if(dirty){if(gap<400)slow=slow*.85+gap*.15;if(slow>38&&pr==full&&full>1){pr=Math.max(1,full*.6);size()}}   // slower phones: lighter while moving, sharp when still
  else if(pr<full){pr=full;slow=0;size()}
  if(!dirty)return;dirty=false;place();root.updateMatrixWorld();gl.render(scene,cam);labels()}
-route();Object.assign(C,G,{y:G.y-(calm?0:.7),p:G.p+(calm?0:.15)});$('msg').style.display='none';window.__brain={st,U,M,gl,C,G,tab,pickDz,go,redraw:()=>{Object.assign(C,G);U.uAmt.value=st.amt;dirty=true}};frame();
+route();Object.assign(C,G,{y:G.y-(calm?0:.7),p:G.p+(calm?0:.15)});$('msg').style.display='none';window.__brain={st,U,M,gl,C,G,tab,pickDz,go,redraw:()=>{Object.assign(C,G);U.uAmt.value=st.amt;dirty=true}};frame();if(seen!==LOG[0].version)showNews(seen);
 }</script></body></html>
